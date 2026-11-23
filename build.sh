@@ -106,6 +106,7 @@ public final class MainActivity extends Activity {
         label(box,"0 = إدخال السطر كاملاً ثم طلب إرساله. 20 = حرف كل 20ms تقريباً. لا انتظار ثابت بين السطور؛ ينتظر الكيبورد إفراغ المحرر قبل المتابعة لمنع ضياع الحروف.",14);
         repeat = new CheckBox(this); repeat.setText("إدخال تكرار ٥ حروف أو أكثر دفعة واحدة"); repeat.setChecked(prefs.getBoolean("repeat",true)); box.addView(repeat);
         highlight = new CheckBox(this); highlight.setText("تمييز زر الحرف أثناء الكتابة التلقائية"); highlight.setChecked(prefs.getBoolean("highlight",true)); box.addView(highlight);
+        label(box,"التحكم بكلمة التشغيل: بداية، توقف مؤقت، متابعة من نفس الموضع. اضغط مطولاً ع/EN لفتح الإعدادات. إخفاء الكيبورد يوقفه مؤقتاً، وتغيير الحقل ينهي الجلسة لحماية المحادثة.",14);
         button(box,"حفظ الإعدادات",new View.OnClickListener(){public void onClick(View v){save();}});
         button(box,"١. تفعيل الكيبورد",new View.OnClickListener(){public void onClick(View v){startActivity(new Intent(Settings.ACTION_INPUT_METHOD_SETTINGS));}});
         button(box,"٢. اختيار الكيبورد",new View.OnClickListener(){public void onClick(View v){((InputMethodManager)getSystemService(INPUT_METHOD_SERVICE)).showInputMethodPicker();}});
@@ -156,32 +157,31 @@ public final class AbdoIME extends InputMethodService {
     private int speed=20;
     private boolean repeat=true, highlight=true, running=false, english=false, symbols=false, armed=false, secret=false, triggerPausedRun=false;
     private long sendStarted;
+    private boolean gracefulPause=false;
     private final Runnable step = new Runnable(){public void run(){tick();}};
     public View onCreateInputView(){
-        root=new LinearLayout(this);root.setOrientation(1);root.setBackgroundColor(Color.rgb(231,237,244));
-        status=new TextView(this); status.setTextSize(14);status.setTextColor(Color.rgb(20,44,72));status.setPadding(10,5,10,5); root.addView(status);
-        LinearLayout controls=new LinearLayout(this);root.addView(controls);
-        add(controls,"تشغيل / متابعة",2,new View.OnClickListener(){public void onClick(View v){flushPending();toggle();}});
-        add(controls,"مؤقت",1,new View.OnClickListener(){public void onClick(View v){pause("توقف مؤقت");}});
-        add(controls,"إيقاف",1,new View.OnClickListener(){public void onClick(View v){reset("توقف. المسح لا يحذف النص الموجود.");}});
-        add(controls,"⚙",1,new View.OnClickListener(){public void onClick(View v){pause("الإعدادات");Intent i=new Intent(AbdoIME.this,MainActivity.class);i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);startActivity(i);}});
-        grid=new LinearLayout(this);grid.setOrientation(1);root.addView(grid);buildKeys();show("جاهز • التشغيل التلقائي تحت تحكمك");return root;
+        root=new LinearLayout(this);root.setOrientation(1);root.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);root.setBackgroundColor(Color.rgb(14,23,36));root.setPadding(dp(3),dp(5),dp(3),dp(5));
+        grid=new LinearLayout(this);grid.setOrientation(1);grid.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);root.addView(grid);buildKeys();return root;
     }
+    private android.graphics.drawable.Drawable background(int color){android.graphics.drawable.GradientDrawable d=new android.graphics.drawable.GradientDrawable();d.setColor(color);d.setCornerRadius(dp(7));return d;}
     private Button add(LinearLayout row,String text,float weight,View.OnClickListener listener){
-        Button b=new Button(this);b.setText(text);b.setTextSize(16);b.setPadding(0,0,0,0);b.setMinWidth(0);b.setMinimumWidth(0);b.setOnClickListener(listener);
-        row.addView(b,new LinearLayout.LayoutParams(0,dp(46),weight));return b;
+        Button b=new Button(this);b.setText(text);b.setTextSize(20);b.setTextColor(Color.rgb(236,243,252));b.setPadding(0,0,0,0);b.setMinWidth(0);b.setMinimumWidth(0);b.setAllCaps(false);b.setOnClickListener(listener);
+        android.graphics.drawable.StateListDrawable colors=new android.graphics.drawable.StateListDrawable();colors.addState(new int[]{android.R.attr.state_pressed},background(Color.rgb(30,136,229)));colors.addState(new int[]{},background(Color.rgb(36,51,71)));b.setBackground(colors);
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,dp(49),weight);lp.setMargins(dp(2),dp(3),dp(2),dp(3));row.addView(b,lp);return b;
     }
     private int dp(int n){return (int)(n*getResources().getDisplayMetrics().density+.5f);}
     private void buildKeys(){
         grid.removeAllViews();keys.clear();
         String[] rows=symbols?new String[]{"١ ٢ ٣ ٤ ٥ ٦ ٧ ٨ ٩ ٠","1 2 3 4 5 6 7 8 9 0","! ؟ ، . : ؛ - _ @ #","أ إ آ ء ؤ ئ ى ة ُ َ ِ"}:english?new String[]{"q w e r t y u i o p","a s d f g h j k l","z x c v b n m"}:new String[]{"ض ص ث ق ف غ ع ه خ ح ج","ش س ي ب ل ا ت ن م ك ط","ئ ء ؤ ر ى ة و ز ظ د ذ"};
-        for(String line:rows){LinearLayout row=new LinearLayout(this);grid.addView(row);for(final String s:line.split(" ")){Button b=add(row,s,1,new View.OnClickListener(){public void onClick(View v){manual(s);}});keys.put(s,b);}}
-        LinearLayout row=new LinearLayout(this);grid.addView(row);
-        add(row,"ع/EN",1,new View.OnClickListener(){public void onClick(View v){english=!english;symbols=false;buildKeys();}});
+        for(String line:rows){LinearLayout row=new LinearLayout(this);row.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);grid.addView(row);for(final String s:line.split(" ")){Button b=add(row,s,1,new View.OnClickListener(){public void onClick(View v){manual(s);}});keys.put(s,b);}}
+        LinearLayout row=new LinearLayout(this);row.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);grid.addView(row);
+        Button language=add(row,"ع/EN",1,new View.OnClickListener(){public void onClick(View v){english=!english;symbols=false;buildKeys();}});
         add(row,"123",1,new View.OnClickListener(){public void onClick(View v){symbols=!symbols;buildKeys();}});
         Button space=add(row,"مسافة",3,new View.OnClickListener(){public void onClick(View v){manual(" ");}});keys.put(" ",space);
         add(row,"⌫",1,new View.OnClickListener(){public void onClick(View v){if(running)pause("توقف للتحرير");if(pending.length()>0){pending=pending.substring(0,pending.offsetByCodePoints(pending.length(),-1));show("كلمة التشغيل: "+pending.length());}else{InputConnection c=getCurrentInputConnection();if(c!=null)c.deleteSurroundingText(1,0);}}});
-        add(row,"↵",1,new View.OnClickListener(){public void onClick(View v){pause("إرسال يدوي");flushPending();sendDefaultEditorAction(false);}});
+        Button enter=add(row,"↵",1,new View.OnClickListener(){public void onClick(View v){pause("إرسال يدوي");flushPending();sendDefaultEditorAction(false);}});
+        enter.setTextColor(Color.rgb(83,183,255));language.setTextSize(14);
+        language.setOnLongClickListener(new View.OnLongClickListener(){public boolean onLongClick(View v){pause("الإعدادات");Intent i=new Intent(AbdoIME.this,MainActivity.class);i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);startActivity(i);return true;}});
     }
     public void onStartInput(EditorInfo info,boolean restarting){
         super.onStartInput(info,restarting);
@@ -201,29 +201,31 @@ public final class AbdoIME extends InputMethodService {
         while(pending.length()>0 && !trigger.startsWith(pending)){
             triggerPausedRun=false;int n=Character.charCount(pending.codePointAt(0));commitManual(pending.substring(0,n));pending=pending.substring(n);
         }
-        if(pending.equals(trigger)){pending="";if(triggerPausedRun){triggerPausedRun=false;pause("توقف مؤقت • اكتب كلمة التشغيل للمتابعة");}else toggle();}
+        if(pending.equals(trigger)){pending="";if(triggerPausedRun){triggerPausedRun=false;gracefulPause=true;running=true;handler.post(step);}else toggle();}
         else if(pending.length()>0)show("كلمة تشغيل محلية: "+pending.length()+" حرف • لا تُرسل");
     }
     private void commitManual(String s){InputConnection c=getCurrentInputConnection();if(c!=null)c.commitText(s,1);}
     private void flushPending(){if(pending.length()>0){commitManual(pending);pending="";}}
-    private void show(String s){if(status!=null)status.setText(s);}
+    private void show(String s){lastMessage=s;}
+    private String lastMessage="";
+    private void notice(){android.widget.Toast.makeText(this,lastMessage,android.widget.Toast.LENGTH_SHORT).show();}
     private void pause(String why){running=false;handler.removeCallbacks(step);show(why);}
-    private void reset(String why){pause(why);engine=null;armed=false;triggerPausedRun=false;}
+    private void reset(String why){pause(why);engine=null;armed=false;triggerPausedRun=false;gracefulPause=false;}
     private void toggle(){
         if(running){pause("توقف مؤقت • متابعة من نفس المكان");return;}
         if(secret){show("التشغيل التلقائي غير مسموح في حقل كلمة السر");return;}
         InputConnection c=getCurrentInputConnection();if(c==null){show("لا يوجد حقل إدخال");return;}
         if(engine==null || engine.done){
             engine=new ScriptEngine(script);
-            if(engine.done){show("احفظ جملاً في الإعدادات أولاً");return;}
+            if(engine.done){show("احفظ جملاً في الإعدادات أولاً");notice();return;}
             CharSequence before=c.getTextBeforeCursor(1,0),after=c.getTextAfterCursor(1,0);
-            if(before==null || after==null || before.length()>0 || after.length()>0){engine=null;show("ابدأ في حقل فارغ لحماية النص الموجود");return;}
+            if(before==null || after==null || before.length()>0 || after.length()>0){engine=null;show("ابدأ في حقل فارغ لحماية النص الموجود");notice();return;}
         }
         EditorInfo info=getCurrentInputEditorInfo();
         if(info==null || (info.imeOptions & EditorInfo.IME_MASK_ACTION)!=EditorInfo.IME_ACTION_SEND){
-            show("هذا الحقل لا يعلن إجراء إرسال. استخدم الإرسال اليدوي أو فعّل Enter للإرسال بالتطبيق.");return;
+            show("هذا الحقل لا يعلن إجراء إرسال. استخدم الإرسال اليدوي أو فعّل Enter للإرسال بالتطبيق.");notice();return;
         }
-        if(!armed){armed=true;show("جاهز لإرسال "+engine.lines.size()+" سطور مرة واحدة. اضغط تشغيل ثانية للتأكيد.");return;}
+        armed=true;
         running=true;if(engine.awaitingClear)sendStarted=SystemClock.uptimeMillis();handler.post(step);
     }
     private void tick(){
@@ -232,10 +234,10 @@ public final class AbdoIME extends InputMethodService {
         if(engine.awaitingClear){
             CharSequence before=c.getTextBeforeCursor(1,0),after=c.getTextAfterCursor(1,0);
             if(before!=null && after!=null && before.length()==0 && after.length()==0){
-                engine.cleared();if(engine.done){running=false;armed=false;show("انتهت القائمة • تحقق من الإرسال داخل التطبيق");return;}
+                engine.cleared();if(gracefulPause){gracefulPause=false;pause("توقف بعد إرسال الجملة");return;}if(engine.done){running=false;armed=false;show("انتهت القائمة • تحقق من الإرسال داخل التطبيق");return;}
                 handler.post(step);return;
             }
-            if(SystemClock.uptimeMillis()-sendStarted>2000){pause("لم يفرغ الحقل. لا إعادة إرسال تلقائية. أرسل يدوياً ثم تابع.");return;}
+            if(SystemClock.uptimeMillis()-sendStarted>2000){pause("لم يفرغ الحقل. أرسل يدوياً ثم تابع.");notice();return;}
             handler.postDelayed(step,16);return;
         }
         String expected=engine.lines.get(engine.line).substring(0,engine.offset);
@@ -275,7 +277,7 @@ public final class SelfTestActivity extends Activity {
 
 ABDO_SOURCE_EOF
 cat > AndroidManifest.xml <<'ABDO_SOURCE_EOF'
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.abdo.keyboard" android:versionCode="1" android:versionName="1.0.0">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.abdo.keyboard" android:versionCode="2" android:versionName="1.1.0">
     <uses-sdk android:minSdkVersion="19" android:targetSdkVersion="28" />
     <application android:label="كيبورد عبدو بوليس" android:theme="@android:style/Theme.Holo.Light.NoActionBar" android:allowBackup="false" android:supportsRtl="true">
         <activity android:name=".MainActivity" android:exported="true">
