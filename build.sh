@@ -163,7 +163,7 @@ public final class AbdoIME extends InputMethodService {
         root=new LinearLayout(this);root.setOrientation(1);root.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);root.setBackgroundColor(Color.rgb(14,23,36));root.setPadding(dp(3),dp(5),dp(3),dp(5));
         grid=new LinearLayout(this);grid.setOrientation(1);grid.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);root.addView(grid);buildKeys();return root;
     }
-    private android.graphics.drawable.Drawable background(int color){android.graphics.drawable.GradientDrawable d=new android.graphics.drawable.GradientDrawable();d.setColor(color);d.setCornerRadius(dp(7));return d;}
+    private android.graphics.drawable.Drawable background(int color){android.graphics.drawable.GradientDrawable d=new android.graphics.drawable.GradientDrawable();d.setColor(color);d.setCornerRadius(dp(7));return new android.graphics.drawable.LayerDrawable(new android.graphics.drawable.Drawable[]{new android.graphics.drawable.ColorDrawable(Color.rgb(14,23,36)),d});}
     private Button add(LinearLayout row,String text,float weight,View.OnClickListener listener){
         Button b=new Button(this);b.setText(text);b.setTextSize(20);b.setTextColor(Color.rgb(236,243,252));b.setPadding(0,0,0,0);b.setMinWidth(0);b.setMinimumWidth(0);b.setAllCaps(false);b.setOnClickListener(listener);
         android.graphics.drawable.StateListDrawable colors=new android.graphics.drawable.StateListDrawable();colors.addState(new int[]{android.R.attr.state_pressed},background(Color.rgb(30,136,229)));colors.addState(new int[]{},background(Color.rgb(36,51,71)));b.setBackground(colors);
